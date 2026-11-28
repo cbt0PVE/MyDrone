@@ -46,15 +46,15 @@ PORT = "serial://COM6:115200"
 # =================================================
 
 # ============ 飞行参数 ============
-# 这台机实测 27–28% 才 hover；MAX 留到 35%，避免 25% 卡死起不来。
+# 这台机实测：满电约 0.21、低电约 0.25 才能 hover；基准用 0.25，积分向下补满电。
 TARGET_ALT = 1.0        # 目标高度 m
 HOLD_SEC = 0.0          # 0 = 一直悬停到 Ctrl+C
-HOVER_THRUST = 0.23     # 悬停基准推力（满电约 0.21，低电约 0.25，中间值）
+HOVER_THRUST = 0.25     # 悬停基准推力
 KP_ALT = 0.05           # 高度环 P
 KI_ALT = 0.01           # 高度环 I（保守值）
 INTEGRAL_LIMIT = 0.06   # 积分限幅（推力单位）
 MIN_THRUST = 0.04
-MAX_THRUST = 0.35       # 安全上限；0.28 hover 留约 7% 余量
+MAX_THRUST = 0.35       # 安全上限
 
 # 控高时优先用 TFmini 激光（离地高度）；命令行 --no-laser 可强制回退气压计
 LASER_ENABLE = True
@@ -168,8 +168,8 @@ async def watch_distance(drone, st):
 def use_laser(st) -> bool:
     """激光值是否可以拿来控高。
 
-    四条都满足才算数：有值、1 秒内更新过、在量程内、且高于 0.15m。
-    最后一条是为了排掉"贴地时钳在量程下限 0.10"的假数据。
+    四条都满足才算数：有值、1 秒内更新过、在量程内、且高于 0.18m。
+    最后一条是为了排掉贴地时钳在量程下限的假数据（TFmini 最小 0.16m）。
     """
     if not LASER_ENABLE:
         return False
@@ -179,11 +179,13 @@ def use_laser(st) -> bool:
     dmin, dmax = st.get("dmin", 0.0), st.get("dmax", 0.0)
     if dmax > 0 and not (dmin <= d <= dmax):
         return False
-    return d >= 0.15
+    return d >= 0.18
 
 
 def height_of(st):
     """返回 (用于控高的高度, 来源字符串)。激光优先，否则回退气压计。"""
+    if st.get("landed"):
+        return 0.0, "landed"
     if use_laser(st):
         return st["dist"], "laser"
     return st.get("alt", 0.0), "baro"
@@ -202,6 +204,29 @@ def alt_thrust(base, err, kp, ki, integral, dt, limit):
         new_i = integral
         raw = base + kp * err + ki * new_i
     return max(MIN_THRUST, min(MAX_THRUST, raw)), new_i
+
+
+def update_landed(st):
+    """升空后检测落地：激光低于 0.18m 或气压高度低于 0.12m，持续 0.2s。"""
+    alt = float(st.get("alt", 0.0))
+    d = st.get("dist")
+    fresh = d is not None and (time.monotonic() - st.get("dist_t", 0.0) < 1.0)
+
+    if alt > 0.3 or (fresh and float(d) > 0.3):
+        st["airborne_seen"] = True
+    if not st.get("airborne_seen"):
+        return False
+
+    near_ground = (fresh and float(d) < 0.18) or alt < 0.12
+    if near_ground:
+        if st.get("ground_since") is None:
+            st["ground_since"] = time.monotonic()
+        if time.monotonic() - st["ground_since"] >= 0.2:
+            st["landed"] = True
+            return True
+    else:
+        st["ground_since"] = None
+    return False
 
 
 async def watch_status(drone, st):
@@ -276,7 +301,8 @@ async def main(args) -> int:
 
     st = {"armed": False, "mode": None, "alt": 0.0, "rc": None,
           "yaw": 0.0,
-          "expect_offboard": False, "handed_over": False}
+          "expect_offboard": False, "handed_over": False,
+          "airborne_seen": False, "ground_since": None, "landed": False}
 
     fl = FlightLogger(log_dir="logs", prefix="hover_test", state_hz=2.0)
     fl.log("config", port=args.port, alt=args.alt, hold=args.hold,
@@ -396,6 +422,11 @@ async def main(args) -> int:
             dt = max(0.02, min(0.5, now - last_alt_t))
             last_alt_t = now
             err = target - st["alt"]
+            if update_landed(st):
+                st["phase"] = "landed"
+                log("       落地锁存：停止控制")
+                fl.event("landed_latched", alt=st.get("alt"), src=st.get("src"))
+                return 0
             boost_active = (
                 args.boost_thrust > 0
                 and st["alt"] < args.boost_alt
@@ -442,6 +473,11 @@ async def main(args) -> int:
             dt = max(0.02, min(0.3, now - last_alt_t))
             last_alt_t = now
             err = target - st["alt"]
+            if update_landed(st):
+                st["phase"] = "landed"
+                log("       落地锁存：停止控制")
+                fl.event("landed_latched", alt=st.get("alt"), src=st.get("src"))
+                return 0
             thrust, alt_integral = alt_thrust(
                 args.hover_thrust, err, args.kp, args.ki, alt_integral, dt, args.integral_limit
             )
@@ -478,6 +514,17 @@ async def main(args) -> int:
     finally:
         st["expect_offboard"] = False
 
+        # 落地锁存后优先 Disarm，避免 offboard.stop() 回 STABILIZED 跟油门。
+        disarmed_ok = False
+        if st.get("landed") and st.get("armed"):
+            try:
+                await asyncio.wait_for(drone.action.disarm(), 3)
+                disarmed_ok = True
+                log("落地锁存：已发送 Disarm")
+                fl.event("landed_disarm")
+            except Exception as e:
+                log(f"落地锁存 Disarm 失败: {e}")
+
         # 顺序很重要：先降落并等上锁，再取消遥测任务。
         # 任务一取消，st["armed"] 就不再更新，也就没法确认到底上锁没有。
         try:
@@ -494,7 +541,7 @@ async def main(args) -> int:
                 break
             await asyncio.sleep(0.2)
 
-        if st.get("armed") and not st.get("handed_over"):
+        if st.get("armed") and not st.get("handed_over") and not disarmed_ok:
             if mode_name == "LAND":
                 # offboard.stop() 已经触发 LAND；不要再发 land()，否则 PX4 会拒绝。
                 log("收尾：已进入 LAND，等待上锁")
