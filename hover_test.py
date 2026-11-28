@@ -49,8 +49,10 @@ PORT = "serial://COM6:115200"
 # 这台机实测 27–28% 才 hover；MAX 留到 35%，避免 25% 卡死起不来。
 TARGET_ALT = 1.0        # 目标高度 m
 HOLD_SEC = 0.0          # 0 = 一直悬停到 Ctrl+C
-HOVER_THRUST = 0.28     # 悬停基准推力
-KP_ALT = 0.05           # 高度环增益
+HOVER_THRUST = 0.23     # 悬停基准推力（满电约 0.21，低电约 0.25，中间值）
+KP_ALT = 0.05           # 高度环 P
+KI_ALT = 0.01           # 高度环 I（保守值）
+INTEGRAL_LIMIT = 0.06   # 积分限幅（推力单位）
 MIN_THRUST = 0.04
 MAX_THRUST = 0.35       # 安全上限；0.28 hover 留约 7% 余量
 
@@ -192,6 +194,16 @@ def yaw_of(st) -> float:
     return float(st.get("yaw", 0.0))
 
 
+def alt_thrust(base, err, kp, ki, integral, dt, limit):
+    """高度 P+I；积分限幅，推力饱和时不再往同方向积分。"""
+    new_i = max(-limit, min(limit, integral + err * dt))
+    raw = base + kp * err + ki * new_i
+    if (raw > MAX_THRUST and err > 0) or (raw < MIN_THRUST and err < 0):
+        new_i = integral
+        raw = base + kp * err + ki * new_i
+    return max(MIN_THRUST, min(MAX_THRUST, raw)), new_i
+
+
 async def watch_status(drone, st):
     async for msg in drone.telemetry.status_text():
         log(f"[飞控] {msg.text}")
@@ -239,6 +251,7 @@ async def main(args) -> int:
     log(f"  目标高度   {args.alt:.1f} m")
     log(f"  悬停推力   {args.hover_thrust * 100:.0f}%（范围 {MIN_THRUST*100:.0f}%~{MAX_THRUST*100:.0f}%）")
     log(f"  高度增益   {args.kp}")
+    log(f"  高度积分   ki={args.ki}  limit=±{args.integral_limit}")
     log(f"  模式       {'只发流，不解锁' if args.no_arm else '解锁 + 悬停'}")
     log("======================")
 
@@ -374,9 +387,14 @@ async def main(args) -> int:
         climb_end = time.time() + 30
         boost_until = time.time() + max(0.0, args.boost_sec)
         sat_since, alt_at_sat = None, 0.0
+        alt_integral = 0.0
+        last_alt_t = time.monotonic()
         st["phase"] = "climb"
         fl.event("climb_start", alt=target)
         while time.time() < climb_end and not st["handed_over"] and not STOP:
+            now = time.monotonic()
+            dt = max(0.02, min(0.5, now - last_alt_t))
+            last_alt_t = now
             err = target - st["alt"]
             boost_active = (
                 args.boost_thrust > 0
@@ -384,7 +402,9 @@ async def main(args) -> int:
                 and time.time() < boost_until
             )
             base_thrust = args.boost_thrust if boost_active else args.hover_thrust
-            thrust = max(MIN_THRUST, min(MAX_THRUST, base_thrust + args.kp * err))
+            thrust, alt_integral = alt_thrust(
+                base_thrust, err, args.kp, args.ki, alt_integral, dt, args.integral_limit
+            )
             st["thrust"] = thrust
             await drone.offboard.set_attitude(Attitude(0.0, 0.0, yaw_of(st), thrust))
             log(f"       高度 {st['alt']:5.2f} m({st.get('src', '?')}) | 推力 {thrust * 100:3.0f}% | "
@@ -416,9 +436,15 @@ async def main(args) -> int:
         fl.event("hold_start", alt=target, hold=args.hold)
         hold_end = time.time() + args.hold if args.hold > 0 else float("inf")
         last_print = 0.0
+        last_alt_t = time.monotonic()
         while time.time() < hold_end and not st["handed_over"] and not STOP:
+            now = time.monotonic()
+            dt = max(0.02, min(0.3, now - last_alt_t))
+            last_alt_t = now
             err = target - st["alt"]
-            thrust = max(MIN_THRUST, min(MAX_THRUST, args.hover_thrust + args.kp * err))
+            thrust, alt_integral = alt_thrust(
+                args.hover_thrust, err, args.kp, args.ki, alt_integral, dt, args.integral_limit
+            )
             st["thrust"] = thrust
             await drone.offboard.set_attitude(Attitude(0.0, 0.0, yaw_of(st), thrust))
             if time.time() - last_print > 1.0:
@@ -512,7 +538,10 @@ if __name__ == "__main__":
                     help="起飞助推推力；0=关闭。只在低于 boost-alt 且前 boost-sec 秒使用")
     ap.add_argument("--boost-alt", type=float, default=0.25, help="助推结束高度 m")
     ap.add_argument("--boost-sec", type=float, default=2.0, help="助推最长秒数")
-    ap.add_argument("--kp", type=float, default=KP_ALT, help="高度环增益")
+    ap.add_argument("--kp", type=float, default=KP_ALT, help="高度环 P")
+    ap.add_argument("--ki", type=float, default=KI_ALT, help="高度环 I；保守 0.01")
+    ap.add_argument("--integral-limit", type=float, default=INTEGRAL_LIMIT,
+                    help="高度积分限幅（推力单位）")
     ap.add_argument("--no-arm", action="store_true", help="只发流不解锁")
     ap.add_argument("--no-laser", action="store_true", help="不用 TFmini，强制用气压计控高")
     args = ap.parse_args()
