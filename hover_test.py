@@ -46,13 +46,14 @@ PORT = "serial://COM6:115200"
 # =================================================
 
 # ============ 飞行参数 ============
-# 这台机实测：满电约 0.21、低电约 0.25 才能 hover；基准用 0.25，积分向下补满电。
+# 满电约 0.21 就能 hover；低电才需要 0.25，靠积分往上补。
 TARGET_ALT = 1.0        # 目标高度 m
 HOLD_SEC = 0.0          # 0 = 一直悬停到 Ctrl+C
-HOVER_THRUST = 0.25     # 悬停基准推力
+HOVER_THRUST = 0.21     # 悬停基准推力（满电值）
 KP_ALT = 0.05           # 高度环 P
 KI_ALT = 0.01           # 高度环 I（保守值）
 INTEGRAL_LIMIT = 0.06   # 积分限幅（推力单位）
+RAMP_SEC = 2.5          # 起飞油门从 MIN 缓慢加到目标的时间
 MIN_THRUST = 0.04
 MAX_THRUST = 0.35       # 安全上限
 
@@ -277,6 +278,7 @@ async def main(args) -> int:
     log(f"  悬停推力   {args.hover_thrust * 100:.0f}%（范围 {MIN_THRUST*100:.0f}%~{MAX_THRUST*100:.0f}%）")
     log(f"  高度增益   {args.kp}")
     log(f"  高度积分   ki={args.ki}  limit=±{args.integral_limit}")
+    log(f"  起飞斜坡   {args.ramp_sec:.1f}s（从 {MIN_THRUST*100:.0f}% 缓慢加）")
     log(f"  模式       {'只发流，不解锁' if args.no_arm else '解锁 + 悬停'}")
     log("======================")
 
@@ -414,6 +416,7 @@ async def main(args) -> int:
         boost_until = time.time() + max(0.0, args.boost_sec)
         sat_since, alt_at_sat = None, 0.0
         alt_integral = 0.0
+        ramp_elapsed = 0.0
         last_alt_t = time.monotonic()
         st["phase"] = "climb"
         fl.event("climb_start", alt=target)
@@ -433,9 +436,15 @@ async def main(args) -> int:
                 and time.time() < boost_until
             )
             base_thrust = args.boost_thrust if boost_active else args.hover_thrust
+            ramp_active = args.ramp_sec > 0 and ramp_elapsed < args.ramp_sec
             thrust, alt_integral = alt_thrust(
-                base_thrust, err, args.kp, args.ki, alt_integral, dt, args.integral_limit
+                base_thrust, err, args.kp, args.ki, alt_integral,
+                0.0 if ramp_active else dt, args.integral_limit
             )
+            if ramp_active:
+                frac = max(0.0, min(1.0, ramp_elapsed / args.ramp_sec))
+                thrust = MIN_THRUST + (thrust - MIN_THRUST) * frac
+                ramp_elapsed += dt
             st["thrust"] = thrust
             await drone.offboard.set_attitude(Attitude(0.0, 0.0, yaw_of(st), thrust))
             log(f"       高度 {st['alt']:5.2f} m({st.get('src', '?')}) | 推力 {thrust * 100:3.0f}% | "
@@ -454,7 +463,7 @@ async def main(args) -> int:
             if st["alt"] >= target - 0.1:
                 log("       [OK] 到达目标高度")
                 break
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(0.1)
 
         if st["handed_over"]:
             log("[OK] 遥控器已接管，代码停止发送")
@@ -478,9 +487,15 @@ async def main(args) -> int:
                 log("       落地锁存：停止控制")
                 fl.event("landed_latched", alt=st.get("alt"), src=st.get("src"))
                 return 0
+            ramp_active = args.ramp_sec > 0 and ramp_elapsed < args.ramp_sec
             thrust, alt_integral = alt_thrust(
-                args.hover_thrust, err, args.kp, args.ki, alt_integral, dt, args.integral_limit
+                args.hover_thrust, err, args.kp, args.ki, alt_integral,
+                0.0 if ramp_active else dt, args.integral_limit
             )
+            if ramp_active:
+                frac = max(0.0, min(1.0, ramp_elapsed / args.ramp_sec))
+                thrust = MIN_THRUST + (thrust - MIN_THRUST) * frac
+                ramp_elapsed += dt
             st["thrust"] = thrust
             await drone.offboard.set_attitude(Attitude(0.0, 0.0, yaw_of(st), thrust))
             if time.time() - last_print > 1.0:
@@ -589,6 +604,8 @@ if __name__ == "__main__":
     ap.add_argument("--ki", type=float, default=KI_ALT, help="高度环 I；保守 0.01")
     ap.add_argument("--integral-limit", type=float, default=INTEGRAL_LIMIT,
                     help="高度积分限幅（推力单位）")
+    ap.add_argument("--ramp-sec", type=float, default=RAMP_SEC,
+                    help="起飞油门斜坡时间秒；0=直接给目标推力")
     ap.add_argument("--no-arm", action="store_true", help="只发流不解锁")
     ap.add_argument("--no-laser", action="store_true", help="不用 TFmini，强制用气压计控高")
     args = ap.parse_args()

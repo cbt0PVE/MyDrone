@@ -10,6 +10,7 @@ THRUST="${3:-0.14}"
 KP="${4:-0.05}"
 KI="${KI:-0.01}"
 ILIMIT="${ILIMIT:-0.06}"
+RAMP="${RAMP_SEC:-2.5}"
 EXTRA_ARGS="${EXTRA_ARGS:-}"
 
 BOOST_ARGS=""
@@ -27,6 +28,7 @@ echo "   hold   : ${HOLD} s"
 echo "   thrust : ${THRUST}"
 echo "   kp     : ${KP}"
 echo "   ki     : ${KI}  limit=${ILIMIT}"
+echo "   ramp   : ${RAMP}s"
 echo "   extra  : ${EXTRA_ARGS:-无}"
 echo "   boost  : ${BOOST_ARGS:-无}"
 echo "=============================================="
@@ -42,5 +44,6 @@ exec python3 hover_test.py \
   --kp "$KP" \
   --ki "$KI" \
   --integral-limit "$ILIMIT" \
+  --ramp-sec "$RAMP" \
   ${BOOST_ARGS} \
   ${EXTRA_ARGS}
