@@ -3,7 +3,7 @@
 > **每次收工前更新这里。** 这是跨机器唯一的"记忆"，不写就等于丢。
 > 格式：写结论，不写过程流水账。
 
-最后更新：2026-11-07 · Windows（香橙派 5 Pro 开机 + SSH 免密打通，见 `docs/BOARD_SSH.md`）
+最后更新：2026-12-25 · Mac（新增纯代码起飞/悬停/降落基线 `takeoff_hover_land.py`，待 SITL 验证）
 
 ## 阶段
 
@@ -19,6 +19,7 @@
 ## 已完成
 
 - 通读早期三个脚本，结论见 `docs/CODE_NOTES.md`。
+- 2026-12-25 **纯代码起飞/悬停/降落基线**：新增 `takeoff_hover_land.py`（Offboard 速度控制、高度外环加垂直速度阻尼、PX4 LAND 收尾），设计说明见 `docs/HOVER_TAKEOFF.md`；**待 WSL SITL 验证**。
 - 2026-10-27 实测 WSL 仿真链路：PX4 SITL（`gz_x500`）启动成功，MAVSDK `udp://:14540` 1.1 秒连上，见 `docs/SITL_GUIDE.md`。
 - 2026-10-27 **第 3 周训练完成**：YOLOv8n 单类 person，mAP@0.5 = **0.7526**，mAP@0.5:0.95 = 0.4983；4060 上 66.3 FPS（PyTorch）/ 45.7 FPS（ONNX-CPU）。产物与图表见 `docs/WEEK3_RESULTS.md`。
 - 2026-11-07 **香橙派 5 Pro 首次开机成功**：Ubuntu 22.04 / 内核 5.10.160 / RKNPU v0.9.6 / 16GB；
