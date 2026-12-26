@@ -63,6 +63,10 @@ class TelemetryState:
         self.vel_n_mps = 0.0
         self.vel_e_mps = 0.0
         self.vel_d_mps = 0.0
+        # 本地 NED（位置速度）；高度控制优先用激光，速度阻尼用这里的 vel_d。
+        self.local_north_m = 0.0
+        self.local_east_m = 0.0
+        self.local_down_m = 0.0
         self.lat_deg = None
         self.lon_deg = None
         self.abs_alt_m = None
@@ -186,10 +190,17 @@ class TelemetryState:
             self.last_update = time.monotonic()
 
     async def _watch_velocity(self, drone):
-        async for v in drone.telemetry.velocity_ned():
+        # 注意：velocity_ned() 在 PX4 1.11 + MAVSDK 3.15 板上实测收不到；
+        # position_velocity_ned() 能同时给本地位置和速度，垂直阻尼必须用这条。
+        async for pv in drone.telemetry.position_velocity_ned():
+            v = pv.velocity
+            p = pv.position
             self.vel_n_mps = v.north_m_s
             self.vel_e_mps = v.east_m_s
             self.vel_d_mps = v.down_m_s
+            self.local_north_m = p.north_m
+            self.local_east_m = p.east_m
+            self.local_down_m = p.down_m
             self.last_update = time.monotonic()
 
     async def _watch_gps(self, drone):
