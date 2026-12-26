@@ -37,7 +37,8 @@ class OffboardController:
         """
         period = 1.0 / self.cfg.control_hz
         self.log(f"预热 setpoint 流（yaw={yaw_deg:.1f}°）...")
-        for _ in range(int(self.cfg.control_hz)):  # 约 1 秒
+        # PX4 的 Offboard 启动历史需要连续 setpoint；1 秒边缘上会被判 NO_SETPOINT_SET。
+        for _ in range(max(20, int(self.cfg.control_hz * 2.0))):
             await self.drone.offboard.set_velocity_ned(
                 VelocityNedYaw(0, 0, 0, yaw_deg)
             )

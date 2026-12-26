@@ -95,7 +95,7 @@
 ## 正在做
 
 - 2026-12-26 **双目相机**：香橙派 `/dev/video0` 识别为 SPCA2650 UVC 双目，左右拼接 `3840x1080 MJPG`，实读约 27 FPS；USB2 480M（不是 USB3）。没有硬件深度/IMU，必须标定后做深度或 VIO/光流。见 `docs/STEREO_CAMERA.md`、`tools/stereo_probe.py`。
-- 2026-12-26 **新飞行基线**：`takeoff_hover_land.py` 改用 PX4 Offboard 速度控制；修复 `vnav/link.py` 的本地速度遥测——PX4 1.11 + MAVSDK 3.15 上 `velocity_ned()` 收不到，改用 `position_velocity_ned()`。**尚未 SITL/系留验证，不要直接实飞**；旧 `hover_test.py`/`flight_tests` 已标记不推荐。
+- 2026-12-26 **新飞行基线**：`takeoff_hover_land.py` 改用 PX4 Offboard 速度控制；修复 `vnav/link.py` 的本地速度遥测——PX4 1.11 + MAVSDK 3.15 上 `velocity_ned()` 收不到，改用 `position_velocity_ned()`。SITL 已跑通（0.8m/5s，0.77–0.81m 稳定，LAND 上锁）；Offboard 预热从 1s 提到 2s 修掉 `NO_SETPOINT_SET`。**实机仍需系留验证，不要直接自由飞**；旧 `hover_test.py`/`flight_tests` 已标记不推荐。日志 `logs/hover_v2_20261226_190026_1227.jsonl`。
 - 2026-11-07 **坠机复盘**：上次是地面站数传延迟 + Ctrl+C 后降落指令没送达飞控；
   **不先解决失控保护不上桨**。参数与拆桨验证清单见 `docs/CRASH_AND_FAILSAFE.md`。
 - 2026-11-07 起：**香橙派 5 Pro 上板 bring-up**。阶段 0/1 已完成：3 头 INT8 模型
