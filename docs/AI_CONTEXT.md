@@ -33,7 +33,7 @@
 
 - 250 级四轴 + Pixhawk 4 + PX4 1.11.0；
 - 香橙派 5 Pro，Ubuntu 22.04，8 核 CPU；
-- 飞控 USB 接香橙派，`/dev/ttyACM0`，115200；
+- 飞控 USB 接香橙派，串口/波特率见 `docs/ENV.md`；
 - 没有 GPS、光流；目前有 TFmini 激光测距；
 - SSH 免密：`ssh orangepi`（WiFi）或 `ssh orangepi-lan`（有线），IP/MAC 见
   `docs/ENV.md`。IP 会变，可用 MAC `8c:cd:fe:10:a0:34` 查 ARP；
@@ -126,8 +126,7 @@ python3 ~/tools/stereo_disparity.py --calib ~/calib/stereo_calib.json \
   --frames 10 --num-disparities 256
 
 # 新飞行基线（先拆桨/系留，不要直接飞）
-python3 ~/takeoff_hover_land.py \
-  --port serial:///dev/ttyACM0:115200 --alt 0.8 --hold 5
+python3 ~/takeoff_hover_land.py --alt 0.8 --hold 5
 ```
 
 SITL（WSL 里）：`bash sim/run_hover.sh`。
