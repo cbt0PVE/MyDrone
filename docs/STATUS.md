@@ -3,7 +3,7 @@
 > **每次收工前更新这里。** 这是跨机器唯一的"记忆"，不写就等于丢。
 > 格式：写结论，不写过程流水账。
 
-最后更新：2026-12-26 · Windows（双目相机接入、`position_velocity_ned` 遥测修复，见 `docs/STEREO_CAMERA.md`）
+最后更新：2026-12-30 · Windows（VIO 数据采集与 IMU 探测，见 `docs/VIO_DATASET.md`）
 
 ## 阶段
 
@@ -14,7 +14,7 @@
 - **第 3 周已完成**：YOLOv8n 训练 mAP@0.5 = 0.7526。
 - **第 2 项下一步（SITL 相机闭环）已完成**：Gazebo 相机 → YOLO → 测距 → 速度闭环，
   收敛到 2.5m 并稳定，见 `docs/SITL_CAMERA.md`。
-- **缺口**：机载电脑（香橙派 5 Pro）**已开机并验证**（Ubuntu 22.04 / NPU v0.9.6 / 16GB，SSH 免密可用）；相机仍未采购；**相机未标定**（`calib.json` 不存在）。
+- **缺口**：机载电脑（香橙派 5 Pro）**已开机并验证**（Ubuntu 22.04 / NPU v0.9.6 / 16GB，SSH 免密可用）；SPCA2650 双目相机已接入并完成双目标定（RMS 1.124px，基线 64.96mm）；**VIO 尚未做，水平位置源仍缺**。
 
 ## 已完成
 
@@ -94,8 +94,9 @@
 
 ## 正在做
 
+- 2026-12-30 **VIO 第 1 步（数据采集）**：新增 `tools/imu_probe.py`、`tools/record_vio_dataset.py`、`tools/extract_vio_frames.py`、`tools/check_vio_dataset.py`。实测 `telemetry.imu()` 默认约 193 Hz（HIGHRES_IMU；`raw_imu` 无数据、`scaled_imu` 25 Hz）；相机原始 MJPG **30.01 FPS / 0 队列丢帧**，30 s 静止数据集 902 帧 + 6080 条 IMU；相机与 IMU 时钟/补发问题已处理，见 `docs/VIO_DATASET.md`。**还没录手持 1m，VIO 框架未选。**
 - 2026-12-26 **双目相机**：香橙派 `/dev/video0` 识别为 SPCA2650 UVC 双目，左右拼接 `3840x1080 MJPG`，实读约 27 FPS；USB2 480M（不是 USB3）。没有硬件深度/IMU，必须标定后做深度或 VIO/光流。见 `docs/STEREO_CAMERA.md`、`tools/stereo_probe.py`。
-- 2026-12-30 **双目标定完成**：手机显示 9mm 棋盘格，24 对，双目 RMS 1.124px，基线 64.96mm（物理 65mm）；SGBM 视差有效 30–37%，深度约 0.8–1.0m；**0.5m 校验中心深度 0.49m**。有效标定 `calib/stereo_calib.json`。下一步：已知距离验证深度，再接 VIO/光流。
+- 2026-12-30 **双目标定完成**：手机显示 9mm 棋盘格，24 对，双目 RMS 1.124px，基线 64.96mm（物理 65mm）；SGBM 视差有效 30–37%，深度约 0.8–1.0m；**0.5m 校验中心深度 0.49m**。有效标定 `calib/stereo_calib.json`。下一步：VIO 数据采集（见 `docs/VIO_DATASET.md`）。
 - 2026-12-26 **新飞行基线**：`takeoff_hover_land.py` 改用 PX4 Offboard 速度控制；修复 `vnav/link.py` 的本地速度遥测——PX4 1.11 + MAVSDK 3.15 上 `velocity_ned()` 收不到，改用 `position_velocity_ned()`。SITL 已跑通（0.8m/5s，0.77–0.81m 稳定，LAND 上锁）；Offboard 预热从 1s 提到 2s 修掉 `NO_SETPOINT_SET`。**实机仍需系留验证，不要直接自由飞**；旧 `hover_test.py`/`flight_tests` 已标记不推荐。日志 `logs/hover_v2_20261226_190026_1227.jsonl`。
 - 2026-11-07 **坠机复盘**：上次是地面站数传延迟 + Ctrl+C 后降落指令没送达飞控；
   **不先解决失控保护不上桨**。参数与拆桨验证清单见 `docs/CRASH_AND_FAILSAFE.md`。
@@ -111,12 +112,10 @@
 1. `COM_RC_OVERRIDE` 在这版 PX4 里是否位掩码（bit1=OFFBOARD）？设 1 可能只对 AUTO 生效。
 2. `COM_RC_IN_MODE` 当前值——之前"禁用遥控器"改的很可能就是它。
 3. `RC_STICK_DZ` 默认是否已是 0.1。
-4. 相机内参未标定（`calib.json` 还不存在），视觉测距目前是估算值。
-   **注意**：SITL 里不适用——仿真的内参由 hfov 精确算出（`fx=270` @640），
-   这是仿真唯一的"作弊"，不能当成实机精度。
+4. **已解决（2026-12-30）**：双目内参/外参已标定，有效标定 `calib/stereo_calib.json`；
+   单目视觉测距还没有用新标定复测。
 5. ArUco 标签实际边长、安装朝向（画面顶部是否对机头）尚未实测确认。
-6. **摄像头仍未采购**——视觉只能用笔记本摄像头、手机 IP Webcam、SITL 仿真
-   或先用 USB UVC 摄像头验证；装机自主降落要等相机。
+6. **已解决（2026-12-26）**：SPCA2650 UVC 双目已接入、驱动可用；见 `docs/STEREO_CAMERA.md`。
 7. 香橙派上 **MAVSDK aarch64 已预检通过**（3.15.3 + server）；**5 Pro 排针 UART 定义**
    仍待验证；RKNN toolkit2 已在 WSL 24.04 跑通（3 头 INT8，18.3 FPS）。
 8. **失控保护参数当前值未知**：`COM_OBL_RC_ACT`、`COM_OF_LOSS_T`、`COM_RC_OVERRIDE`、
@@ -124,21 +123,24 @@
 9. **RKNN 精度已批量对照**：40 张最佳匹配 IoU **0.9899**（min 0.9757），
    40/40 检出；端到端 13.7 FPS，尚未优化到 30。
 
-## 下一步
+## 下一步（当前主线：VIO）
 
-0. **上桨前先做失控保护地面验证**（拆桨，红线）：`COM_OBL_RC_ACT=Land`、
-   `COM_OF_LOSS_T=1.0`、`COM_RC_OVERRIDE` 覆盖 Offboard；脚本杀掉后 2s 内
-   飞控必须退出 Offboard 并进入 Land。见 `docs/CRASH_AND_FAILSAFE.md`。
-1. **香橙派 5 Pro 阶段 1：RKNN**（已打通 3 头 INT8）：精度验收过（单图 IoU 0.9916，
-   40 张 0.9899），推理 18.3 FPS / 端到端 13.7 FPS。下一步：后处理优化冲 30 FPS、
-   板上视频链路验证。见 `docs/RKNN.md`。
-2. **实机调试按 `docs/RC_OFFBOARD_SETUP.md` 走**。红线：清单第 5 项「Offboard 中打杆抢权」不通过就不上桨。
-3. **三类课程场景的 SITL 版本**（不依赖采购，可并行）：静态已有；
-   匀速给 actor 加轨迹；部分遮挡加挡板，验证 `target_stale_hold_s` / `_release_s` 分级。
-4. **用 `gz_x500_lidar_down`（airframe 4016）复核高度闭环**——现在用的是 baro，
-   真值比读数低约 0.12m；仿真里验高度最好用激光。
-5. 相机到货后：张正友标定 → `calib.json` → 复测距离精度（**这一步才动实机**）。
-6. 采购 USB 广角摄像头（几十块，UVC 免驱）→ 机载手持验证。
+0. **VIO 数据采集收尾**：录 60 s 手持 1 m 数据（`--tag handheld`），再
+   `extract_vio_frames.py` + `check_vio_dataset.py`。见 `docs/VIO_DATASET.md`。
+1. **选 VIO 框架并离线跑通**：板上**没有 ROS2**；比较 OpenVINS / VINS-Fusion（需 ROS2）
+   与 ORB-SLAM3 stereo-inertial（尽量不依赖 ROS，但要 Pangolin/OpenGL）。先用静态数据
+   验"静止不漂"，再用手持数据验方向/位移。
+2. **接 PX4 外部视觉**：VIO 位姿转 NED，发 `VISION_POSITION_ESTIMATE` / `ODOMETRY`；
+   配 EKF2，先拆桨/`--no-arm`，再系留。**这一步之前不要自由飞。**
+3. **飞行基线**：`takeoff_hover_land.py` 仍只在 SITL 通过，实机先拆桨/系留；上桨前
+   先做失控保护地面验证（拆桨）：`COM_OBL_RC_ACT=Land`、`COM_OF_LOSS_T=1.0`、
+   `COM_RC_OVERRIDE` 覆盖 Offboard；脚本杀掉后 2s 内飞控必须进 Land。见
+   `docs/CRASH_AND_FAILSAFE.md`。
+4. **RKNN 阶段 1 收尾**：3 头 INT8 精度验收已过（单图 IoU 0.9916，40 张 0.9899），
+   端到端 13.7 FPS；下一步后处理优化冲 30 FPS。见 `docs/RKNN.md`。
+5. **其他未完成**：实机调试按 `docs/RC_OFFBOARD_SETUP.md`（清单第 5 项「Offboard 中
+   打杆抢权」不通过就不上桨）；三类课程场景的 SITL 版本；用 `gz_x500_lidar_down`
+   复核高度闭环。
 
 ## 环境提醒
 

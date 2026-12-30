@@ -63,6 +63,8 @@ MyDrone/
 ## 文档索引
 
 - `docs/STATUS.md` —— **当前进度与下一步（收工必更新）**
+- `docs/STEREO_CAMERA.md` —— **双目相机**：SPCA2650、拼接分辨率、标定与视差校验
+- `docs/VIO_DATASET.md` —— **VIO 数据采集**：IMU 频率/时间戳、原始 MJPG + 左右目提取
 - `docs/LOGGING.md` —— **飞行日志格式与字段**：`[级别][时间](字段)` 文本 + JSONL，含 `flight_mode.sh`
 - `docs/CRASH_AND_FAILSAFE.md` —— **坠机复盘与失控保护**：参数、拆桨验证清单、为什么不用固定配平
 - `docs/BOARD_SSH.md` —— **香橙派 SSH 免密登录与无头使用**（含 WiFi/有线切换）
