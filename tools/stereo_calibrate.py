@@ -59,6 +59,10 @@ def main():
     ap.add_argument("--square", type=float, default=0.025, help="每个方格边长（米）")
     ap.add_argument("--pairs", type=int, default=20, help="需要采集的左右图对数")
     ap.add_argument("--interval", type=float, default=0.8, help="成功采一张后的等待秒数")
+    ap.add_argument("--min-move", type=float, default=0.04,
+                    help="相邻两张棋盘中心归一化位移小于此值时拒收，防止同一姿态重复")
+    ap.add_argument("--baseline-hint", type=float, default=0.0,
+                    help="已知物理基线（米），用于标定后合理性检查")
     ap.add_argument("--out", default="calib/stereo_calib.json")
     ap.add_argument("--save-dir", default="calib/captures")
     args = ap.parse_args()
@@ -73,6 +77,7 @@ def main():
     imgpoints_l = []
     imgpoints_r = []
     image_size = None
+    last_pose = None
 
     print(f"目标：采集 {args.pairs} 对，棋盘格内角点 {args.cols}x{args.rows}，方格 {args.square*1000:.1f} mm")
     print("按 Ctrl+C 结束采集并立即尝试标定。")
@@ -92,6 +97,19 @@ def main():
             ok_l, corners_l = find_corners(gray_l, pattern)
             ok_r, corners_r = find_corners(gray_r, pattern)
             if ok_l and ok_r:
+                pts = corners_l.reshape(-1, 2)
+                center = pts.mean(axis=0) / np.array([w // 2, h], dtype=np.float32)
+                bbox = pts.max(axis=0) - pts.min(axis=0)
+                size = float((bbox[0] / (w // 2) + bbox[1] / h) / 2.0)
+                moved = (
+                    last_pose is None
+                    or float(np.linalg.norm(center - last_pose[0])) >= args.min_move
+                    or abs(size - last_pose[1]) >= 0.03
+                )
+                if not moved:
+                    time.sleep(0.1)
+                    continue
+                last_pose = (center, size)
                 idx = len(objpoints) + 1
                 objpoints.append(objp)
                 imgpoints_l.append(corners_l)
@@ -143,6 +161,13 @@ def main():
     print(f"已保存：{args.out}")
     print(f"重投影 RMS：左 {rms_l:.3f} 右 {rms_r:.3f} 双目 {rms:.3f} px")
     print(f"基线：{baseline*1000:.2f} mm")
+    print(f"左目 fx={K_l[0,0]:.1f}  右目 fx={K_r[0,0]:.1f}")
+    if args.baseline_hint > 0:
+        diff = abs(baseline - args.baseline_hint)
+        if diff > max(0.015, args.baseline_hint * 0.3):
+            print(f"[!] 基线异常：标定 {baseline*1000:.1f}mm，物理约 {args.baseline_hint*1000:.1f}mm，标定不可用。")
+        else:
+            print(f"[OK] 基线与物理值 {args.baseline_hint*1000:.1f}mm 基本一致。")
     return 0
 
 
