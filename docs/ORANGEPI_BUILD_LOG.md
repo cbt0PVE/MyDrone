@@ -1,4 +1,4 @@
-# 香橙派 5 Pro 构建日志（开箱 → SSH → RKNN）
+# 香橙派 5 Pro 构建日志（开箱 → SSH → RKNN → ROS2）
 
 > 用途：把“每一步做了什么、装了什么版本、结果如何”按顺序记下来。
 > 说明：**这份是事后补的**，部分时间点为近似；命令和版本以实际产物为准。
@@ -17,6 +17,7 @@
 | 模型 | **3 头 INT8** `best_heads.rknn`（4.13MB） |
 | 精度 | 同图 ONNX vs RKNN top 框 **IoU 0.9916**，score 0.808 vs 0.831 |
 | 速度 | 推理 **18.3 FPS**；端到端（含 DFL/NMS/测距）**13.7 FPS** |
+| ROS2 | **Humble**（`ros-humble-desktop` 0.10.0；colcon/rosdep）；Eigen 3.4.0 + GL/GLEW dev 已装，Ceres/Pangolin 未装 |
 
 ---
 
@@ -270,3 +271,34 @@ python tools/convert_rknn.py --onnx .../best.onnx --dataset /tmp/rknn_dataset.tx
 
 > 注意：`setup_rknn_wsl.sh` 只覆盖基础依赖；ONNX 1.16.1、setuptools<81、
 > MKL 2023.1 这三个坑见 `docs/RKNN.md` 第二节。
+
+---
+
+## 10. ROS 2 Humble 安装（2026-12-30）
+
+目的：给后续双目 VIO（OpenVINS / VINS-Fusion / ORB-SLAM3）准备 ROS2 环境。
+
+| 步骤 | 命令/操作 | 结果 |
+| --- | --- | --- |
+| 1 | 检查系统 | Ubuntu 22.04 jammy / arm64；根分区 21GB 可用；gcc/g++/make/git 已有，cmake 缺 |
+| 2 | 配 apt 源 | 官方 `packages.ros.org` 在本板 SSL 证书校验失败；改用清华镜像 `https://mirrors.tuna.tsinghua.edu.cn/ros2/ubuntu`；key 从 GitHub `rosdistro` 下载 |
+| 3 | 安装 | `sudo bash tools/install_ros2_humble.sh`：`ros-humble-desktop` + `python3-colcon-common-extensions` + `python3-rosdep` + `python3-vcstool` + `cmake` |
+| 4 | 验证 | `source /opt/ros/humble/setup.bash; ros2 pkg prefix rclcpp` 通过；`ros2 pkg list` 273 个包；`colcon --help` 正常；`rosdep --version` 0.27.0 |
+| 5 | rosdep | `rosdep init`（root）+ `rosdep update`（orangepi）成功，cache 在 `~/.ros/rosdep` |
+| 6 | 收尾 | `~/.bashrc` 追加 `source /opt/ros/humble/setup.bash` |
+| 7 | 结果 | ROS2 Humble 可用（`ros-humble-desktop` 0.10.0-1jammy.20261124.013748）；根分区 8.8G 已用 / 19G 可用；`/opt/ros/humble` 192M |
+
+附带装上：`libeigen3-dev` **3.4.0**、`libgl1-mesa-dev`、`libglew-dev`。
+**还没装**：`libceres-dev`、Pangolin。VIO 框架未选，等选定后再补。
+
+复现入口：
+
+```bash
+sudo bash tools/install_ros2_humble.sh
+source /opt/ros/humble/setup.bash
+rosdep update
+```
+
+> 这次装的是 desktop 版，依赖较重（PCL/VTK/Java 等）；根分区从 6.2G 已用 / 21G 可用变成
+> 8.8G 已用 / 19G 可用。只想跑 VIO/无界面的话，以后可考虑 `ros-humble-ros-base`；但 desktop
+> 里带的 RViz/图像工具对调试有用。安装日志在 `/tmp/ros2_install.log`。

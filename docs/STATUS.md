@@ -3,7 +3,7 @@
 > **每次收工前更新这里。** 这是跨机器唯一的"记忆"，不写就等于丢。
 > 格式：写结论，不写过程流水账。
 
-最后更新：2026-12-30 · Windows（VIO 数据采集与 IMU 探测，见 `docs/VIO_DATASET.md`）
+最后更新：2026-12-30 · Windows（VIO 数据采集与 IMU 探测；ROS2 Humble 已装）
 
 ## 阶段
 
@@ -94,6 +94,7 @@
 
 ## 正在做
 
+- 2026-12-30 **ROS2 Humble 已装**：`ros-humble-desktop` + colcon/rosdep/vcstool；apt 源用清华镜像（官方 `packages.ros.org` 在本板 SSL 校验失败）；见 `docs/ORANGEPI_BUILD_LOG.md`。**Eigen 3.4.0 / GL/GLEW dev 已随桌面版装上；Ceres/Pangolin 还没装；VIO 框架还没选。**
 - 2026-12-30 **VIO 第 1 步（数据采集）**：新增 `tools/imu_probe.py`、`tools/record_vio_dataset.py`、`tools/extract_vio_frames.py`、`tools/check_vio_dataset.py`。实测 `telemetry.imu()` 默认约 193 Hz（HIGHRES_IMU；`raw_imu` 无数据、`scaled_imu` 25 Hz）；相机原始 MJPG **30.01 FPS / 0 队列丢帧**，30 s 静止数据集 902 帧 + 6080 条 IMU；相机与 IMU 时钟/补发问题已处理，见 `docs/VIO_DATASET.md`。**还没录手持 1m，VIO 框架未选。**
 - 2026-12-26 **双目相机**：香橙派 `/dev/video0` 识别为 SPCA2650 UVC 双目，左右拼接 `3840x1080 MJPG`，实读约 27 FPS；USB2 480M（不是 USB3）。没有硬件深度/IMU，必须标定后做深度或 VIO/光流。见 `docs/STEREO_CAMERA.md`、`tools/stereo_probe.py`。
 - 2026-12-30 **双目标定完成**：手机显示 9mm 棋盘格，24 对，双目 RMS 1.124px，基线 64.96mm（物理 65mm）；SGBM 视差有效 30–37%，深度约 0.8–1.0m；**0.5m 校验中心深度 0.49m**。有效标定 `calib/stereo_calib.json`。下一步：VIO 数据采集（见 `docs/VIO_DATASET.md`）。
@@ -127,10 +128,10 @@
 
 0. **VIO 数据采集收尾**：录 60 s 手持 1 m 数据（`--tag handheld`），再
    `extract_vio_frames.py` + `check_vio_dataset.py`。见 `docs/VIO_DATASET.md`。
-1. **选 VIO 框架并离线跑通**：板上**没有 ROS2**，也没有 Eigen3 / Pangolin / GL 开发包；
-   比较 OpenVINS / VINS-Fusion（需 ROS2）与 ORB-SLAM3 stereo-inertial（尽量不依赖 ROS，
-   但要 Pangolin/OpenGL/Eigen）；两条路都要先补系统依赖（需要 sudo）。先用静态数据
-   验"静止不漂"，再用手持数据验方向/位移。
+1. **选 VIO 框架并离线跑通**：**ROS2 Humble 已装**，Eigen 3.4.0 和 GL/GLEW dev 已随桌面版
+   装好；还缺 Ceres（OpenVINS/VINS-Fusion）和 Pangolin（ORB-SLAM3）。比较 OpenVINS /
+   VINS-Fusion（需 ROS2）与 ORB-SLAM3 stereo-inertial；两条路都还要补系统依赖（需要 sudo）。
+   先用静态数据验"静止不漂"，再用手持数据验方向/位移。
 2. **接 PX4 外部视觉**：VIO 位姿转 NED，发 `VISION_POSITION_ESTIMATE` / `ODOMETRY`；
    配 EKF2，先拆桨/`--no-arm`，再系留。**这一步之前不要自由飞。**
 3. **飞行基线**：`takeoff_hover_land.py` 仍只在 SITL 通过，实机先拆桨/系留；上桨前

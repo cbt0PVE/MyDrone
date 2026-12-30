@@ -28,6 +28,8 @@
 | NPU | RKNPU 驱动 v0.9.6（`/sys/kernel/debug/rknpu/version`） |
 | 推理栈 | rknn-toolkit-lite2 **2.3.2** + librknnrt **2.3.2**（`~/.local/lib/rknn`，用 `tools/run_with_rknn.sh` 挂载） |
 | MAVSDK | **3.15.3**（aarch64 wheel，含可执行 `mavsdk_server`；`vnav.link` import 已验证） |
+| ROS2 | **Humble**（`ros-humble-desktop` + colcon/rosdep/vcstool；`source /opt/ros/humble/setup.bash`）；apt 源为清华镜像 |
+| VIO 依赖 | Eigen **3.4.0**、OpenGL/GLEW dev 已装；`libceres-dev`、Pangolin 还没装 |
 | 飞控串口 | USB 直连 `/dev/ttyACM0`，115200（脚本顶部 `PORT` 常量） |
 | Python 包 | numpy 1.26.4 / OpenCV 4.10.0.84 / onnxruntime 1.23.2（用户级） |
 | 网络 | 有线 `enP4p65s0` `192.168.100.147`（MAC `c0:74:2b:f8:cf:6f`）；WiFi `wlan0` `192.168.100.151`（MAC `8c:cd:fe:10:a0:34`，SSID `helta的新路由`）；两条都在线，有线优先 |

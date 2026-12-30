@@ -73,16 +73,24 @@
 - 相机与 IMU 的时钟/补发问题已处理：先开相机再订阅 IMU，等待流排空，丢弃相机旧缓冲帧；
 - **还没录手持 1m 数据，VIO 框架未选，VIO 还没跑**。
 
+### ROS2 / VIO 环境
+
+- 2026-12-30 已装 **ROS2 Humble**（`ros-humble-desktop` + colcon/rosdep/vcstool）；
+  apt 源用清华镜像（官方 `packages.ros.org` 在本板 SSL 校验失败）；
+- Eigen 3.4.0 / OpenGL/GLEW dev 已随桌面版装上；Ceres / Pangolin 还没装；
+- VIO 框架未选。
+
 ### 仍未完成的关键问题
 
 1. **没有水平位置源**：`is_local_position_ok=True` 但主要是高度/本地估计，水平 x/y 没有可靠
    外部定位；IMU 加速度计不能长期积分出位置。
 2. **双目 VIO 尚未做**：需要左右目连续图像、Pixhawk IMU、时间戳同步、相机→IMU 外参、
    VIO 位姿输出、发给 PX4 EKF2 的外部视觉。
-3. **香橙派没有 ROS2，也没装 VIO 开发依赖**：板上没有 `ros2` / `/opt/ros`，也没有
-   Eigen3 / Pangolin / GL 开发包（系统有 libopencv-dev 4.5.4）。OpenVINS/VINS-Fusion
-   通常需要 ROS2；ORB-SLAM3 stereo-inertial 可尽量不依赖 ROS，但要 Pangolin/OpenGL/Eigen。
-   两条路都要先补系统依赖（需要 sudo）。
+3. **ROS2 Humble 已装，但 VIO 开发依赖还没补齐**：`/opt/ros/humble` 已有，colcon/rosdep
+   已装；Eigen 3.4.0 和 OpenGL/GLEW dev 已随桌面版装上，但 Ceres 和 Pangolin 还没装
+   （系统已有 libopencv-dev 4.5.4）。OpenVINS/VINS-Fusion 用 ROS2 且要 Ceres；
+   ORB-SLAM3 stereo-inertial 可尽量不依赖 ROS，但要 Pangolin。两条路都还要补系统依赖
+   （需要 sudo）。
 4. **VIO 计算在 CPU 上**：RKNN NPU 不负责 VIO；8 核 CPU 可以跑，但要降分辨率、测帧率。
    USB2 带宽和 UVC 时间戳也是限制。
 5. **PX4 外部视觉接入未做**：VIO 输出需要通过 `VISION_POSITION_ESTIMATE` 或 `ODOMETRY`
@@ -93,8 +101,9 @@
 
 1. **录手持 1m 数据**：`python3 ~/tools/record_vio_dataset.py --duration 60 --tag handheld`，
    然后 `extract_vio_frames.py` + `check_vio_dataset.py`；
-2. **选 VIO 框架**：OpenVINS / VINS-Fusion（精度好，需 ROS2）vs ORB-SLAM3 stereo-inertial
-   （尽量不依赖 ROS，但要 Pangolin/OpenGL）；短期也可以先用双目光流给 PX4，但长期目标是 VIO；
+2. **选 VIO 框架**：ROS2 Humble 已装；OpenVINS / VINS-Fusion（精度好）vs ORB-SLAM3
+   stereo-inertial（尽量不依赖 ROS，但要 Pangolin/OpenGL）；短期也可以先用双目光流给 PX4，
+   但长期目标是 VIO；
 3. **离线跑通 VIO**：先用采集数据在香橙派离线跑；静止时不漂、移动方向和位移正确，再谈接飞控；
 4. **接 PX4 外部视觉**：VIO 位姿转 NED/机体坐标后发 `VISION_POSITION_ESTIMATE` / `ODOMETRY`；
    配 EKF2，先拆桨/`--no-arm` 验证，再系留；
