@@ -34,7 +34,8 @@ def main():
     ap.add_argument("--frames", type=int, default=10)
     ap.add_argument("--out", default="/tmp/stereo_disparity")
     ap.add_argument("--scale", type=float, default=1.0, help="处理时缩小比例，1.0=原始 1920x1080/目")
-    ap.add_argument("--num-disparities", type=int, default=128)
+    ap.add_argument("--num-disparities", type=int, default=256)
+    ap.add_argument("--roi-frac", type=float, default=0.25, help="中心区域边长占比")
     args = ap.parse_args()
 
     with open(args.calib, encoding="utf-8") as f:
@@ -91,8 +92,19 @@ def main():
         valid = disp > 0.5
         if valid.any():
             d = float(np.median(disp[valid]))
-            z = fx * baseline / max(d, 1e-6) if args.scale == 1.0 else fx * baseline / max(d, 1e-6) / args.scale
-            print(f"frame {i}: disparity_median={d:.2f}px depth~{z:.2f}m valid={valid.mean()*100:.1f}%")
+            z = fx * baseline / max(d, 1e-6)
+            hh, ww = disp.shape[:2]
+            rx = int(ww * (0.5 - args.roi_frac / 2))
+            ry = int(hh * (0.5 - args.roi_frac / 2))
+            rw = int(ww * args.roi_frac)
+            rh = int(hh * args.roi_frac)
+            rd = disp[ry:ry + rh, rx:rx + rw]
+            rv = rd > 0.5
+            center = None
+            if rv.any():
+                dc = float(np.median(rd[rv]))
+                center = fx * baseline / max(dc, 1e-6)
+            print(f"frame {i}: all_median={d:.2f}px depth~{z:.2f}m valid={valid.mean()*100:.1f}% center={center if center is None else round(center,2)}m")
         else:
             print(f"frame {i}: no valid disparity")
         vis = cv2.normalize(disp, None, 0, 255, cv2.NORM_MINMAX, cv2.CV_8U)

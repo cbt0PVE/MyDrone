@@ -95,7 +95,7 @@
 ## 正在做
 
 - 2026-12-26 **双目相机**：香橙派 `/dev/video0` 识别为 SPCA2650 UVC 双目，左右拼接 `3840x1080 MJPG`，实读约 27 FPS；USB2 480M（不是 USB3）。没有硬件深度/IMU，必须标定后做深度或 VIO/光流。见 `docs/STEREO_CAMERA.md`、`tools/stereo_probe.py`。
-- 2026-12-30 **双目标定完成**：手机显示 9mm 棋盘格，24 对，双目 RMS 1.124px，基线 64.96mm（物理 65mm）；SGBM 视差有效 30–37%，深度约 0.8–1.0m。有效标定 `calib/stereo_calib.json`。下一步：已知距离验证深度，再接 VIO/光流。
+- 2026-12-30 **双目标定完成**：手机显示 9mm 棋盘格，24 对，双目 RMS 1.124px，基线 64.96mm（物理 65mm）；SGBM 视差有效 30–37%，深度约 0.8–1.0m；**0.5m 校验中心深度 0.49m**。有效标定 `calib/stereo_calib.json`。下一步：已知距离验证深度，再接 VIO/光流。
 - 2026-12-26 **新飞行基线**：`takeoff_hover_land.py` 改用 PX4 Offboard 速度控制；修复 `vnav/link.py` 的本地速度遥测——PX4 1.11 + MAVSDK 3.15 上 `velocity_ned()` 收不到，改用 `position_velocity_ned()`。SITL 已跑通（0.8m/5s，0.77–0.81m 稳定，LAND 上锁）；Offboard 预热从 1s 提到 2s 修掉 `NO_SETPOINT_SET`。**实机仍需系留验证，不要直接自由飞**；旧 `hover_test.py`/`flight_tests` 已标记不推荐。日志 `logs/hover_v2_20261226_190026_1227.jsonl`。
 - 2026-11-07 **坠机复盘**：上次是地面站数传延迟 + Ctrl+C 后降落指令没送达飞控；
   **不先解决失控保护不上桨**。参数与拆桨验证清单见 `docs/CRASH_AND_FAILSAFE.md`。
