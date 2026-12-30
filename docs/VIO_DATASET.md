@@ -119,6 +119,7 @@ python3 ~/tools/record_vio_dataset.py --duration 60 --tag handheld
 ## 下一步
 
 1. 录 60 s 手持 1 m 数据（`--tag handheld`），再 `extract` + `check`；
-2. 选 VIO 框架：板上**没有 ROS2**；OpenVINS/VINS-Fusion 需要 ROS2，
-   ORB-SLAM3 stereo-inertial 可尽量不依赖 ROS，但 Pangolin/OpenGL 也要装；
+2. 选 VIO 框架：板上**没有 ROS2**，也**没有 Eigen3 / Pangolin / GL 开发包**；OpenVINS/VINS-Fusion
+   需要 ROS2，ORB-SLAM3 stereo-inertial 可尽量不依赖 ROS，但 Pangolin/OpenGL/Eigen 也要装。
+   两条路都要先补系统依赖（需要 sudo）；
 3. 离线跑通 VIO（静止不漂、移动方向/位移正确）后，才接 PX4 外部视觉。

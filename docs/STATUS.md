@@ -127,8 +127,9 @@
 
 0. **VIO 数据采集收尾**：录 60 s 手持 1 m 数据（`--tag handheld`），再
    `extract_vio_frames.py` + `check_vio_dataset.py`。见 `docs/VIO_DATASET.md`。
-1. **选 VIO 框架并离线跑通**：板上**没有 ROS2**；比较 OpenVINS / VINS-Fusion（需 ROS2）
-   与 ORB-SLAM3 stereo-inertial（尽量不依赖 ROS，但要 Pangolin/OpenGL）。先用静态数据
+1. **选 VIO 框架并离线跑通**：板上**没有 ROS2**，也没有 Eigen3 / Pangolin / GL 开发包；
+   比较 OpenVINS / VINS-Fusion（需 ROS2）与 ORB-SLAM3 stereo-inertial（尽量不依赖 ROS，
+   但要 Pangolin/OpenGL/Eigen）；两条路都要先补系统依赖（需要 sudo）。先用静态数据
    验"静止不漂"，再用手持数据验方向/位移。
 2. **接 PX4 外部视觉**：VIO 位姿转 NED，发 `VISION_POSITION_ESTIMATE` / `ODOMETRY`；
    配 EKF2，先拆桨/`--no-arm`，再系留。**这一步之前不要自由飞。**

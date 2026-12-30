@@ -79,8 +79,10 @@
    外部定位；IMU 加速度计不能长期积分出位置。
 2. **双目 VIO 尚未做**：需要左右目连续图像、Pixhawk IMU、时间戳同步、相机→IMU 外参、
    VIO 位姿输出、发给 PX4 EKF2 的外部视觉。
-3. **香橙派没有 ROS**：板上没有 `ros2` / `/opt/ros`。OpenVINS/VINS-Fusion 通常需要 ROS2；
-   ORB-SLAM3 stereo-inertial 可尽量不依赖 ROS，但要 Pangolin/OpenGL。
+3. **香橙派没有 ROS2，也没装 VIO 开发依赖**：板上没有 `ros2` / `/opt/ros`，也没有
+   Eigen3 / Pangolin / GL 开发包（系统有 libopencv-dev 4.5.4）。OpenVINS/VINS-Fusion
+   通常需要 ROS2；ORB-SLAM3 stereo-inertial 可尽量不依赖 ROS，但要 Pangolin/OpenGL/Eigen。
+   两条路都要先补系统依赖（需要 sudo）。
 4. **VIO 计算在 CPU 上**：RKNN NPU 不负责 VIO；8 核 CPU 可以跑，但要降分辨率、测帧率。
    USB2 带宽和 UVC 时间戳也是限制。
 5. **PX4 外部视觉接入未做**：VIO 输出需要通过 `VISION_POSITION_ESTIMATE` 或 `ODOMETRY`
